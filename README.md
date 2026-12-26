@@ -1,60 +1,103 @@
-# Discord Drover (Proxy Settings for Discord)
+# Discord Drover (Windows, Linux & macOS — Original & Phoenix)
 
-Discord Drover is a program that forces the Discord application for Windows to use a specified proxy server (HTTP or SOCKS5) for TCP connections (chat, updates). This may be necessary because the original Discord application lacks proxy settings, and the global system proxy is also not used.
+Discord Drover forces the official Discord desktop client (**both** classic Electron `app-*` and native Rust **Discord Phoenix** `phoenix-*`) to route TCP traffic (chat, gateway, updates) through an optional HTTP or SOCKS5 proxy, and modifies outgoing UDP Voice IP Discovery traffic to bypass local voice chat restrictions (e.g. UAE) without requiring a global VPN.
 
-Additionally, the program slightly modifies Discord's outgoing UDP traffic, which helps bypass some local restrictions on voice chats.
-
-The program works locally at the specific process level (without drivers) and does not affect the operating system globally. This approach serves as an alternative to using a global VPN (such as TUN interfaces and others).
-
-## Installation
-
-The latest version of the program can be downloaded from the [latest release page](https://github.com/hdrover/discord-drover/releases/latest).
-
-### Automatic Installation
-
-For an easier setup, use the included installer `drover.exe`. Run the program and fill in the proxy settings, then click **Install** to automatically place the necessary files in the correct folder.
-
-In regions like the UAE, where Discord works but voice chat is blocked, you can use **Direct mode** to bypass voice chat restrictions without a proxy.
-
-To uninstall the program and remove all associated files, run `drover.exe` again and click **Uninstall**.
-
-### Manual Installation
-
-If you prefer manual installation:
-
-1. Exit Discord completely.
-2. Open `%LOCALAPPDATA%\Discord\`.
-3. Rename `Discord.exe` to `Discord_orig.exe`.
-4. Copy `version.dll`, `drover.ini`, and `drover-launcher.bin` into this folder.
-5. Make a copy of `drover-launcher.bin` in the same folder and rename it to `Discord.exe` (keep `drover-launcher.bin` as a backup for updates).
-6. If there are `app-*` subfolders, copy `version.dll` into each of them as well.
-
-The proxy is specified in the `drover.ini` file under the `proxy` parameter.
-
-### Example `drover.ini` Configuration:
-
-```ini
-[drover]
-; Proxy can use http or socks5 protocols
-proxy = http://127.0.0.1:1080
-```
-
-- **proxy**: Defines the main proxy server to use for Discord (HTTP or SOCKS5). If left empty, no proxy will be used, but UDP manipulation will still occur to bypass voice chat restrictions (same as Direct mode in the installer).
+This fork of [hdrover/discord-drover](https://github.com/hdrover/discord-drover) preserves the full Windows implementation and adds native **Linux** and **macOS** support with update-safe installation.
 
 ## Features
 
-- Supports both native **Discord Phoenix** (`phoenix-*`) and classic Electron (`app-*`) clients, as well as the new Discord updater.
-- Forces Discord to use a specified proxy for TCP connections.
-- Slight interference with UDP traffic for bypassing voice chat restrictions. In Direct mode, no proxy is used, only UDP manipulation is performed.
-- Supports HTTP proxies with authentication (login and password).
-- No drivers or system-level modifications are required.
-- Works locally at the process level, offering an alternative to global VPN solutions.
-- Supports Discord Canary and PTB versions in addition to the main version.
+- **Cross-platform:** Windows, Linux (`LD_PRELOAD`), and macOS (`DYLD_INTERPOSE` + update-proof APFS shadow-sync launcher).
+- **Both Discord clients:** Supports classic Electron (`app-*`) **and** native **Discord Phoenix** (`phoenix-*`) across Stable, PTB, Canary, and Development channels.
+- **Update-safe on macOS & Linux:** Never patches `/Applications/Discord.app`, `~/Library/Application Support/discord/{app,phoenix}-*`, or `/usr/bin/discord` in place. Discord delta updates work cleanly and Drover automatically picks up new versions on launch.
+- **Direct mode (no proxy):** Leaves TCP direct and performs only UDP voice manipulation (default on Linux/macOS).
+- **Proxy modes:** HTTP, HTTP with Basic authentication, and SOCKS5 (with transparent HTTP `CONNECT` → SOCKS5 translation for clients/updaters that lack native SOCKS5 support).
+- **Dynamic `drover-packet.bin`:** Re-read on every new voice connection without restarting Discord.
 
-## Optional `drover-packet.bin`
+---
 
-If a `drover-packet.bin` file is present, its contents are sent at the start of each new outgoing UDP connection, before the built-in UDP manipulation. This can help bypass voice chat restrictions on networks where the built-in manipulation alone is not enough.
+## Quick Install (Linux & macOS)
 
-The file is re-read before every new connection, so its contents can be edited or replaced while Discord is running. There is no need to restart Discord to try a different packet; starting a new voice connection is enough.
+### Option 1: From a Local Clone (Recommended)
 
-The file is optional. The built-in UDP manipulation is always performed. `drover-packet.bin` only adds an extra payload before it.
+```bash
+git clone https://github.com/moeMohammad/discord-drover.git
+cd discord-drover
+./install.sh
+```
+
+To configure a proxy during install (omit for Direct mode):
+
+```bash
+./install.sh --proxy http://127.0.0.1:1080
+# or
+./install.sh --proxy socks5://127.0.0.1:1080
+```
+
+### Option 2: One-Line Curl Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/moeMohammad/discord-drover/master/install.sh | bash
+```
+
+### Updating / Reinstalling & Uninstalling
+
+```bash
+make test && make reinstall   # Rebuild, test, and reinstall (preserves drover.ini)
+./uninstall.sh                # Remove installed files (keeps drover.ini; add --purge to remove config too)
+```
+
+---
+
+## Usage
+
+### Linux
+- Launch **Discord** normally from your desktop application menu (an XDG override in `~/.local/share/applications/discord.desktop` routes it through Drover automatically), or use the CLI:
+  ```bash
+  discord-drover                     # Launch active client (auto-detects Original or Phoenix)
+  discord-drover --client=original   # Launch Electron client (app-*)
+  discord-drover --client=phoenix    # Launch Phoenix client (phoenix-*)
+  discord-drover --status            # Check status and detected clients
+  ```
+- Config file: `~/.config/discord-drover/drover.ini`
+
+### macOS
+- Open **`~/Applications/Discord Drover.app`** (from Spotlight, Finder, or pin it to your Dock) — stock `/Applications/Discord.app` stays completely untouched so Discord updates never break the app.
+- Or use the CLI:
+  ```bash
+  discord-drover                     # Launch active client (auto-syncs any new Discord update)
+  discord-drover --client original   # Launch Electron client (app-*)
+  discord-drover --client phoenix    # Launch Phoenix client (phoenix-*)
+  discord-drover status              # Check status, cache, and detected clients
+  ```
+- Config file: `~/Library/Application Support/discord-drover/drover.ini`
+
+### Windows
+Use `drover.exe` from the [upstream releases](https://github.com/hdrover/discord-drover/releases/latest) or build the Delphi projects at the repository root (`drover.dproj`, `launcher/launcher.dproj`, `installer/drover.dproj`).
+
+1. Exit Discord completely.
+2. Run `drover.exe`, choose Direct / HTTP / SOCKS5 mode, and click **Install**.
+3. For manual installation: copy `version.dll`, `drover.ini`, and `drover-launcher.bin` into `%LOCALAPPDATA%\Discord\`, rename `Discord.exe` to `Discord_orig.exe`, copy `drover-launcher.bin` to `Discord.exe`, and copy `version.dll` into any `app-*` subfolders.
+
+---
+
+## Configuration (`drover.ini`)
+
+```ini
+[drover]
+; Proxy can use http or socks5 protocols (supports http://user:pass@host:port)
+; Leave empty for Direct mode (UDP voice bypass only)
+proxy = http://127.0.0.1:1080
+```
+
+If `drover-packet.bin` is present alongside `drover.ini`, its contents are sent before the built-in UDP prelude (`0x00`, `0x01`, `50 ms` pause) on every new outgoing voice connection. It is re-read dynamically on each voice connection without restarting Discord.
+
+---
+
+## Documentation
+
+- [Architecture Overview](docs/architecture.md)
+- [Linux Internals & Troubleshooting](docs/linux.md)
+- [macOS Internals & Update-Safe Shadow Sync](docs/macos.md)
+- [Configuration & CLI Reference](docs/configuration.md)
+- [Development, Testing & Reinstall Workflow](docs/development.md)
+- [AGENTS.md](AGENTS.md) / [CLAUDE.md](CLAUDE.md) — Instructions for coding agents (includes the mandatory reinstall rule)

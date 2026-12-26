@@ -1,0 +1,109 @@
+#include <libgen.h>
+#include <mach-o/dyld.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+/* Native universal Mach-O CFBundleExecutable for Discord Drover.app.
+ * Resolves the bundled drover_macos.py (or runtime copy) and execs it so
+ * LaunchServices, Dock, Spotlight, and Discord's update-restart flow interact
+ * with a genuine Mach-O app bundle rather than a shell script. */
+
+static const char *find_python3(void) {
+    static const char *candidates[] = {
+        "/opt/homebrew/bin/python3",
+        "/usr/local/bin/python3",
+        "/usr/bin/python3",
+        NULL
+    };
+    for (int i = 0; candidates[i] != NULL; ++i) {
+        if (access(candidates[i], X_OK) == 0) {
+            return candidates[i];
+        }
+    }
+    return "python3";
+}
+
+int main(int argc, char *argv[]) {
+    char exe_buf[4096];
+    uint32_t size = (uint32_t)sizeof(exe_buf);
+    if (_NSGetExecutablePath(exe_buf, &size) != 0) {
+        fprintf(stderr, "discord-drover: failed to resolve executable path\n");
+        return 1;
+    }
+
+    char resolved[4096];
+    const char *exe_real = realpath(exe_buf, resolved) ? resolved : exe_buf;
+
+    /* exe_real is <Bundle>.app/Contents/MacOS/DiscordDrover */
+    char dir_copy[4096];
+    snprintf(dir_copy, sizeof(dir_copy), "%s", exe_real);
+    char *macos_dir = dirname(dir_copy);         /* .../Contents/MacOS */
+    char contents_copy[4096];
+    snprintf(contents_copy, sizeof(contents_copy), "%s", macos_dir);
+    char *contents_dir = dirname(contents_copy); /* .../Contents */
+    char bundle_copy[4096];
+    snprintf(bundle_copy, sizeof(bundle_copy), "%s", contents_dir);
+    char *bundle_dir = dirname(bundle_copy);     /* .../Discord Drover.app */
+
+    setenv("DROVER_LAUNCHER_BUNDLE", bundle_dir, 1);
+    setenv("DROVER_LAUNCHER_BIN", exe_real, 1);
+
+    /* Ensure DYLD_INSERT_LIBRARIES is not prematurely set on python3 itself */
+    unsetenv("DYLD_INSERT_LIBRARIES");
+
+    char script_path[4096];
+    snprintf(script_path, sizeof(script_path), "%s/Resources/drover_macos.py", contents_dir);
+    if (access(script_path, R_OK) != 0) {
+        const char *home = getenv("HOME");
+        if (home) {
+            snprintf(script_path, sizeof(script_path),
+                     "%s/Library/Application Support/discord-drover/runtime/drover_macos.py", home);
+        }
+    }
+
+    /* Read optional channel file bundled in Contents/Resources/channel.txt */
+    char channel[64] = "stable";
+    char chan_path[4096];
+    snprintf(chan_path, sizeof(chan_path), "%s/Resources/channel.txt", contents_dir);
+    FILE *cf = fopen(chan_path, "r");
+    if (cf) {
+        if (fgets(channel, sizeof(channel), cf)) {
+            size_t len = strlen(channel);
+            while (len > 0 && (channel[len - 1] == '\n' || channel[len - 1] == '\r' ||
+                               channel[len - 1] == ' ')) {
+                channel[--len] = '\0';
+            }
+        }
+        fclose(cf);
+    }
+
+    /* Build argv: python3 <drover_macos.py> launch --channel <channel> -- <forwarded args> */
+    char **new_argv = (char **)calloc((size_t)argc + 8, sizeof(char *));
+    if (!new_argv) {
+        return 1;
+    }
+
+    const char *py = find_python3();
+    int out = 0;
+    new_argv[out++] = (char *)py;
+    new_argv[out++] = script_path;
+    new_argv[out++] = "launch";
+    new_argv[out++] = "--channel";
+    new_argv[out++] = channel;
+    new_argv[out++] = "--";
+
+    for (int i = 1; i < argc; ++i) {
+        /* Filter macOS LaunchServices -psn_* argument */
+        if (strncmp(argv[i], "-psn_", 5) == 0) {
+            continue;
+        }
+        new_argv[out++] = argv[i];
+    }
+    new_argv[out] = NULL;
+
+    execvp(py, new_argv);
+    perror("discord-drover: execvp python3 failed");
+    return 127;
+}

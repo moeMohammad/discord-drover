@@ -83,3 +83,10 @@ modules/
 
 .idea/
 run.bat
+
+# Unix/macOS build outputs
+build/
+*.dylib
+__pycache__/
+*.pyc
+.DS_Store

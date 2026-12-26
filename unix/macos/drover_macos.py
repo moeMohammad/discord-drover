@@ -248,9 +248,60 @@ def resolve_legacy_host(channel: str) -> Optional[HostTarget]:
     return HostTarget(channel, "legacy", ver, app.parent, app, rel)
 
 
-def resolve_host_target(channel: str, client: str) -> Optional[HostTarget]:
+def support_dir_for_channel(channel: str) -> Path:
     meta = CHANNELS[channel]
-    support_dir = home_dir() / "Library" / "Application Support" / meta["support_dir"]
+    return home_dir() / "Library" / "Application Support" / meta["support_dir"]
+
+
+def check_support_dir_access(support_dir: Path) -> bool:
+    """Return False if macOS App Data Protection (TCC) denies reading support_dir."""
+    if not support_dir.exists():
+        return True
+    try:
+        with os.scandir(support_dir) as it:
+            next(it, None)
+        return True
+    except PermissionError:
+        return False
+    except OSError:
+        return True
+
+
+def report_tcc_permission_denied(support_dir: Path, show_gui_alert: bool) -> None:
+    launcher_bundle = os.environ.get("DROVER_LAUNCHER_BUNDLE", "")
+    app_label = Path(launcher_bundle).name if launcher_bundle else "Discord Drover.app"
+    print(
+        f"discord-drover: macOS Privacy & Security blocked access to {support_dir}.\n"
+        f"Grant Full Disk Access to '{app_label}' in:\n"
+        "  System Settings -> Privacy & Security -> Full Disk Access\n"
+        "Or launch from Terminal instead: discord-drover",
+        file=sys.stderr,
+    )
+    if not show_gui_alert:
+        return
+
+    title = f"{app_label} Needs Permission"
+    msg = (
+        f"macOS blocked {app_label} from accessing Discord's data folder "
+        f"({support_dir}).\n\n"
+        f"To fix this, click Open Privacy Settings and add {app_label} "
+        f"(from ~/Applications) to Full Disk Access, then reopen it.\n\n"
+        "Alternatively, run 'discord-drover' from Terminal."
+    )
+    script = (
+        "on run argv\n"
+        "  set resp to display alert (item 1 of argv) message (item 2 of argv) as warning "
+        'buttons {"Cancel", "Open Privacy Settings"} default button "Open Privacy Settings"\n'
+        '  if button returned of resp is "Open Privacy Settings" then\n'
+        '    do shell script "open \'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles\'"\n'
+        "  end if\n"
+        "end run\n"
+    )
+    subprocess.run(["osascript", "-e", script, "--", title, msg], check=False)
+
+
+def resolve_host_target(channel: str, client: str) -> Optional[HostTarget]:
+    support_dir = support_dir_for_channel(channel)
 
     if client in ("original", "electron", "app"):
         return resolve_versioned_host(support_dir, channel, "app") or resolve_legacy_host(channel)
@@ -586,8 +637,10 @@ def cmd_status(args: argparse.Namespace) -> int:
     pkt_path = Path(args.packet) if args.packet else (drover_base_dir() / "drover-packet.bin")
     proxy = read_proxy_from_ini(cfg_path)
 
-    meta = CHANNELS[channel]
-    support_dir = home_dir() / "Library" / "Application Support" / meta["support_dir"]
+    support_dir = support_dir_for_channel(channel)
+    if not check_support_dir_access(support_dir):
+        report_tcc_permission_denied(support_dir, show_gui_alert=False)
+        return 1
     app_host = resolve_host_target(channel, "original")
     phx_host = resolve_host_target(channel, "phoenix")
     auto_host = resolve_host_target(channel, "auto")
@@ -611,6 +664,11 @@ def cmd_sync(args: argparse.Namespace) -> int:
     lib_path = default_lib_path()
     if not lib_path.is_file():
         print(f"discord-drover: library not found at {lib_path}", file=sys.stderr)
+        return 1
+
+    support_dir = support_dir_for_channel(args.channel)
+    if not check_support_dir_access(support_dir):
+        report_tcc_permission_denied(support_dir, show_gui_alert=False)
         return 1
 
     clients = [args.client] if args.client != "all" else ["original", "phoenix"]
@@ -637,6 +695,14 @@ def cmd_launch(args: argparse.Namespace) -> int:
     if not lib_path.is_file():
         print(f"discord-drover: library not found at {lib_path}", file=sys.stderr)
         print("Run ./install.sh --reinstall from your discord-drover repo.", file=sys.stderr)
+        return 1
+
+    support_dir = support_dir_for_channel(args.channel)
+    if not check_support_dir_access(support_dir):
+        report_tcc_permission_denied(
+            support_dir,
+            show_gui_alert=bool(os.environ.get("DROVER_LAUNCHER_BUNDLE") and not args.dry_run),
+        )
         return 1
 
     host = resolve_host_target(args.channel, args.client)

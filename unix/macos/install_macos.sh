@@ -265,7 +265,7 @@ EOF
     echo "Installed launcher app: $dst_app"
 }
 
-create_launcher_app "stable" "Discord Drover" "com.hnc.Discord" "/Applications/Discord.app" "auto"
+create_launcher_app "stable" "Discord Drover" "com.drover.DiscordDrover" "/Applications/Discord.app" "auto"
 
 if ls -d "$HOME/Library/Application Support/discord"/app-* >/dev/null 2>&1 || [ -d "/Applications/Discord.app" ]; then
     create_launcher_app "stable" "Discord Original Drover" "com.drover.DiscordOriginalDrover" "/Applications/Discord.app" "original"
@@ -275,10 +275,10 @@ if ls -d "$HOME/Library/Application Support/discord"/phoenix-* >/dev/null 2>&1; 
 fi
 
 if [ -d "/Applications/Discord PTB.app" ] || [ -d "$HOME/Library/Application Support/discordptb" ]; then
-    create_launcher_app "ptb" "Discord PTB Drover" "com.hnc.DiscordPTB" "/Applications/Discord PTB.app" "auto"
+    create_launcher_app "ptb" "Discord PTB Drover" "com.drover.DiscordPTBDrover" "/Applications/Discord PTB.app" "auto"
 fi
 if [ -d "/Applications/Discord Canary.app" ] || [ -d "$HOME/Library/Application Support/discordcanary" ]; then
-    create_launcher_app "canary" "Discord Canary Drover" "com.hnc.DiscordCanary" "/Applications/Discord Canary.app" "auto"
+    create_launcher_app "canary" "Discord Canary Drover" "com.drover.DiscordCanaryDrover" "/Applications/Discord Canary.app" "auto"
 fi
 
 if [ "$SKIP_SYNC" -eq 0 ]; then

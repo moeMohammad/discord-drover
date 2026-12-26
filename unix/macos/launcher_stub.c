@@ -1,4 +1,3 @@
-#include <libgen.h>
 #include <mach-o/dyld.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +13,22 @@
  * launcher supports modern versioned hosts (Original Electron & Phoenix). */
 static const char DROVER_LAUNCHER_CAPABILITY[] __attribute__((used)) =
     "discord-launcher-capability-version=2;";
+
+static void parent_dir(const char *path, char *out, size_t out_size) {
+    snprintf(out, out_size, "%s", path);
+    size_t len = strlen(out);
+    while (len > 1 && out[len - 1] == '/') {
+        out[--len] = '\0';
+    }
+    char *slash = strrchr(out, '/');
+    if (!slash) {
+        snprintf(out, out_size, ".");
+    } else if (slash == out) {
+        out[1] = '\0';
+    } else {
+        *slash = '\0';
+    }
+}
 
 static const char *find_python3(void) {
     static const char *candidates[] = {
@@ -42,15 +57,12 @@ int main(int argc, char *argv[]) {
     const char *exe_real = realpath(exe_buf, resolved) ? resolved : exe_buf;
 
     /* exe_real is <Bundle>.app/Contents/MacOS/DiscordDrover */
-    char dir_copy[4096];
-    snprintf(dir_copy, sizeof(dir_copy), "%s", exe_real);
-    char *macos_dir = dirname(dir_copy);         /* .../Contents/MacOS */
-    char contents_copy[4096];
-    snprintf(contents_copy, sizeof(contents_copy), "%s", macos_dir);
-    char *contents_dir = dirname(contents_copy); /* .../Contents */
-    char bundle_copy[4096];
-    snprintf(bundle_copy, sizeof(bundle_copy), "%s", contents_dir);
-    char *bundle_dir = dirname(bundle_copy);     /* .../Discord Drover.app */
+    char macos_dir[4096];
+    char contents_dir[4096];
+    char bundle_dir[4096];
+    parent_dir(exe_real, macos_dir, sizeof(macos_dir));          /* .../Contents/MacOS */
+    parent_dir(macos_dir, contents_dir, sizeof(contents_dir));   /* .../Contents */
+    parent_dir(contents_dir, bundle_dir, sizeof(bundle_dir));    /* .../Discord Drover.app */
 
     setenv("DROVER_LAUNCHER_BUNDLE", bundle_dir, 1);
     setenv("DROVER_LAUNCHER_BIN", exe_real, 1);

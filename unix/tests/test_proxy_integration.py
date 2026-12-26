@@ -124,13 +124,78 @@ int main(int argc, char **argv) {
         if (rc != 0) return rc;
     } else if (strcmp(mode, "spawn_external") == 0) {
         /* Verify spawning an external non-Discord binary strips preload variable */
+        const char *target = (argc >= 4) ? argv[3] : "/usr/bin/env";
         pid_t pid = 0;
-        char *child_argv[] = { "/usr/bin/env", NULL };
-        if (posix_spawn(&pid, "/usr/bin/env", NULL, NULL, child_argv, environ) != 0) return 20;
+        char *child_argv[] = { (char *)target, NULL };
+        if (posix_spawn(&pid, target, NULL, NULL, child_argv, environ) != 0) return 20;
         int status = 0;
         waitpid(pid, &status, 0);
         return WIFEXITED(status) ? WEXITSTATUS(status) : 21;
     }
+    return 0;
+}
+"""
+
+EXTERNAL_CHILD_C = r"""
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+#ifdef __APPLE__
+    const char *v = getenv("DYLD_INSERT_LIBRARIES");
+    printf("DYLD_INSERT_LIBRARIES=%s\n", v ? v : "");
+#else
+    const char *v = getenv("LD_PRELOAD");
+    printf("LD_PRELOAD=%s\n", v ? v : "");
+#endif
+    return 0;
+}
+"""
+
+MACOS_SC_PROBE_C = r"""
+#include <CoreFoundation/CoreFoundation.h>
+#include <SystemConfiguration/SystemConfiguration.h>
+#include <stdio.h>
+
+static void print_int_key(CFDictionaryRef d, CFStringRef key, const char *label) {
+    int val = -1;
+    if (d) {
+        CFTypeRef ref = CFDictionaryGetValue(d, key);
+        if (ref && CFGetTypeID(ref) == CFNumberGetTypeID()) {
+            CFNumberGetValue((CFNumberRef)ref, kCFNumberIntType, &val);
+        }
+    }
+    printf("%s=%d\n", label, val);
+}
+
+static void print_str_key(CFDictionaryRef d, CFStringRef key, const char *label) {
+    char buf[256] = "";
+    if (d) {
+        CFTypeRef ref = CFDictionaryGetValue(d, key);
+        if (ref && CFGetTypeID(ref) == CFStringGetTypeID()) {
+            CFStringGetCString((CFStringRef)ref, buf, sizeof(buf), kCFStringEncodingUTF8);
+        }
+    }
+    printf("%s=%s\n", label, buf);
+}
+
+int main(void) {
+    CFDictionaryRef d = SCDynamicStoreCopyProxies(NULL);
+    print_int_key(d, kSCPropNetProxiesHTTPEnable, "HTTPEnable");
+    print_str_key(d, kSCPropNetProxiesHTTPProxy, "HTTPProxy");
+    print_int_key(d, kSCPropNetProxiesHTTPPort, "HTTPPort");
+    print_int_key(d, kSCPropNetProxiesHTTPSEnable, "HTTPSEnable");
+    print_str_key(d, kSCPropNetProxiesHTTPSProxy, "HTTPSProxy");
+    print_int_key(d, kSCPropNetProxiesHTTPSPort, "HTTPSPort");
+    CFIndex exc_count = -1;
+    if (d) {
+        CFTypeRef exc = CFDictionaryGetValue(d, kSCPropNetProxiesExceptionsList);
+        if (exc && CFGetTypeID(exc) == CFArrayGetTypeID()) {
+            exc_count = CFArrayGetCount((CFArrayRef)exc);
+        }
+        CFRelease(d);
+    }
+    printf("ExceptionsCount=%ld\n", (long)exc_count);
     return 0;
 }
 """
@@ -253,7 +318,17 @@ def main() -> int:
             return 1
 
         # 3. Verify external child process does NOT inherit libdrover preload
-        res3 = subprocess.run([str(probe_bin), "spawn_external", "0"], env=env2, capture_output=True, text=True)
+        ext_c = td_p / "external_browser.c"
+        ext_bin = td_p / "external_browser"
+        ext_c.write_text(EXTERNAL_CHILD_C, encoding="utf-8")
+        subprocess.run([cc, "-O2", str(ext_c), "-o", str(ext_bin)], check=True)
+
+        res3 = subprocess.run(
+            [str(probe_bin), "spawn_external", "0", str(ext_bin)],
+            env=env2,
+            capture_output=True,
+            text=True,
+        )
         if res3.returncode != 0:
             print(f"External spawn test failed: rc={res3.returncode} stderr={res3.stderr}", file=sys.stderr)
             return 1
@@ -262,7 +337,75 @@ def main() -> int:
                 print(f"External child unexpectedly inherited {line}", file=sys.stderr)
                 return 1
 
-        print("[PASS] test_proxy_integration (SOCKS5 blocking+nonblocking, HTTP Basic auth, env spoof, child hygiene)")
+        # 4. macOS-specific: verify SCDynamicStoreCopyProxies spoofing & Direct-mode passthrough
+        sc_summary = ""
+        if is_macos:
+            sc_dir = td_p / "sc"
+            sc_dir.mkdir()
+            sc_c = sc_dir / "sc_probe.c"
+            sc_bin = sc_dir / "Discord"
+            sc_c.write_text(MACOS_SC_PROBE_C, encoding="utf-8")
+            subprocess.run(
+                [
+                    cc,
+                    "-O2",
+                    str(sc_c),
+                    "-framework",
+                    "CoreFoundation",
+                    "-framework",
+                    "SystemConfiguration",
+                    "-o",
+                    str(sc_bin),
+                ],
+                check=True,
+            )
+
+            # Baseline without Drover
+            base_env = os.environ.copy()
+            base_env.pop("DYLD_INSERT_LIBRARIES", None)
+            base_res = subprocess.run([str(sc_bin)], env=base_env, capture_output=True, text=True, check=True)
+
+            # Proxy mode: must return spoofed HTTP/HTTPS host and port
+            ini_sc_proxy = td_p / "sc_proxy.ini"
+            ini_sc_proxy.write_text("[drover]\nproxy = socks5://127.0.0.1:41234\n", encoding="utf-8")
+            env_sc_proxy = base_env.copy()
+            env_sc_proxy["DYLD_INSERT_LIBRARIES"] = lib_path
+            env_sc_proxy["DROVER_CONFIG"] = str(ini_sc_proxy)
+            proxy_res = subprocess.run([str(sc_bin)], env=env_sc_proxy, capture_output=True, text=True, check=True)
+            expected_sc = (
+                "HTTPEnable=1\n"
+                "HTTPProxy=127.0.0.1\n"
+                "HTTPPort=41234\n"
+                "HTTPSEnable=1\n"
+                "HTTPSProxy=127.0.0.1\n"
+                "HTTPSPort=41234\n"
+                "ExceptionsCount=0\n"
+            )
+            if proxy_res.stdout != expected_sc:
+                print(
+                    f"SCDynamicStoreCopyProxies proxy spoof mismatch:\nExpected:\n{expected_sc}\nGot:\n{proxy_res.stdout}",
+                    file=sys.stderr,
+                )
+                return 1
+
+            # Direct mode: must NOT spoof (must match unhooked system result)
+            ini_sc_direct = td_p / "sc_direct.ini"
+            ini_sc_direct.write_text("[drover]\nproxy =\n", encoding="utf-8")
+            env_sc_direct = base_env.copy()
+            env_sc_direct["DYLD_INSERT_LIBRARIES"] = lib_path
+            env_sc_direct["DROVER_CONFIG"] = str(ini_sc_direct)
+            direct_res = subprocess.run([str(sc_bin)], env=env_sc_direct, capture_output=True, text=True, check=True)
+            if direct_res.stdout != base_res.stdout:
+                print(
+                    f"SCDynamicStoreCopyProxies Direct mode should not spoof:\nBaseline:\n{base_res.stdout}\nGot:\n{direct_res.stdout}",
+                    file=sys.stderr,
+                )
+                return 1
+            sc_summary = ", SCDynamicStoreCopyProxies spoof+direct"
+
+        print(
+            f"[PASS] test_proxy_integration (SOCKS5 blocking+nonblocking, HTTP Basic auth, env spoof, child hygiene{sc_summary})"
+        )
         return 0
 
 

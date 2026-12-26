@@ -100,10 +100,13 @@ COMMON_SRCS=(
 
 # Build universal arm64 + x86_64 binaries when supported, falling back to host arch
 HOST_ARCH="$(uname -m)"
-ARCH_FLAGS=(-arch arm64 -arch x86_64)
-if ! clang "${ARCH_FLAGS[@]}" -x c - -o /dev/null <<<'int main(void){return 0;}' 2>/dev/null; then
-    ARCH_FLAGS=(-arch "$HOST_ARCH")
+ARCH_FLAGS=(-arch "$HOST_ARCH")
+TMP_PROBE="$(mktemp -t drover-arch)"
+printf 'int main(void){return 0;}\n' > "${TMP_PROBE}.c"
+if clang -arch arm64 -arch x86_64 "${TMP_PROBE}.c" -o "${TMP_PROBE}" 2>/dev/null; then
+    ARCH_FLAGS=(-arch arm64 -arch x86_64)
 fi
+rm -f "${TMP_PROBE}" "${TMP_PROBE}.c"
 
 echo "Building libdrover.dylib (${ARCH_FLAGS[*]})..."
 clang -std=c11 -O2 -Wall -Wextra -dynamiclib \
@@ -187,6 +190,11 @@ create_launcher_app() {
     install -m 0755 "$RUNTIME_DIR/DiscordDrover" "$tmp_app/Contents/MacOS/DiscordDrover"
     install -m 0755 "$RUNTIME_DIR/drover_macos.py" "$tmp_app/Contents/Resources/drover_macos.py"
     printf '%s\n' "$channel" > "$tmp_app/Contents/Resources/channel.txt"
+    cat > "$tmp_app/Contents/Resources/launcher.conf" <<EOF
+channel = "$channel"
+executable = "DiscordDrover"
+version = "0.1.3"
+EOF
 
     local icon_file="AppIcon"
     if [ -f "$stock_app/Contents/Resources/electron.icns" ]; then
@@ -238,13 +246,13 @@ EOF
     echo "Installed launcher app: $dst_app"
 }
 
-create_launcher_app "stable" "Discord Drover" "com.drover.DiscordDrover" "/Applications/Discord.app"
+create_launcher_app "stable" "Discord Drover" "com.hnc.Discord" "/Applications/Discord.app"
 
 if [ -d "/Applications/Discord PTB.app" ] || [ -d "$HOME/Library/Application Support/discordptb" ]; then
-    create_launcher_app "ptb" "Discord PTB Drover" "com.drover.DiscordPTBDrover" "/Applications/Discord PTB.app"
+    create_launcher_app "ptb" "Discord PTB Drover" "com.hnc.DiscordPTB" "/Applications/Discord PTB.app"
 fi
 if [ -d "/Applications/Discord Canary.app" ] || [ -d "$HOME/Library/Application Support/discordcanary" ]; then
-    create_launcher_app "canary" "Discord Canary Drover" "com.drover.DiscordCanaryDrover" "/Applications/Discord Canary.app"
+    create_launcher_app "canary" "Discord Canary Drover" "com.hnc.DiscordCanary" "/Applications/Discord Canary.app"
 fi
 
 if [ "$SKIP_SYNC" -eq 0 ]; then

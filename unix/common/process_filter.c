@@ -49,8 +49,11 @@ bool drover_is_discord_process_path(const char *exe_path) {
     /* Exact matches across Linux & macOS original Electron + Phoenix + helpers + updaters */
     if (strcasecmp(base, "Discord") == 0 ||
         strcasecmp(base, "DiscordPTB") == 0 ||
+        strcasecmp(base, "Discord PTB") == 0 ||
         strcasecmp(base, "DiscordCanary") == 0 ||
+        strcasecmp(base, "Discord Canary") == 0 ||
         strcasecmp(base, "DiscordDevelopment") == 0 ||
+        strcasecmp(base, "Discord Development") == 0 ||
         strcasecmp(base, "discord-phoenix") == 0 ||
         strcasecmp(base, "discord_media") == 0 ||
         strcasecmp(base, "discord-phoenix-cef-helper") == 0 ||
@@ -62,8 +65,11 @@ bool drover_is_discord_process_path(const char *exe_path) {
         strcasecmp(base, "video-codec-probe") == 0 ||
         strncasecmp(base, "Discord Helper", 14) == 0 ||
         strncasecmp(base, "DiscordPTB Helper", 17) == 0 ||
+        strncasecmp(base, "Discord PTB Helper", 18) == 0 ||
         strncasecmp(base, "DiscordCanary Helper", 20) == 0 ||
+        strncasecmp(base, "Discord Canary Helper", 21) == 0 ||
         strncasecmp(base, "DiscordDevelopment Helper", 25) == 0 ||
+        strncasecmp(base, "Discord Development Helper", 26) == 0 ||
         strncasecmp(base, "discord-phoenix", 15) == 0) {
         return true;
     }
@@ -76,8 +82,11 @@ bool drover_is_discord_process_path(const char *exe_path) {
         contains_ci(exe_path, "/discord-drover/") ||
         contains_ci(exe_path, "/Discord.app/") ||
         contains_ci(exe_path, "/DiscordPTB.app/") ||
+        contains_ci(exe_path, "/Discord PTB.app/") ||
         contains_ci(exe_path, "/DiscordCanary.app/") ||
-        contains_ci(exe_path, "/DiscordDevelopment.app/")) {
+        contains_ci(exe_path, "/Discord Canary.app/") ||
+        contains_ci(exe_path, "/DiscordDevelopment.app/") ||
+        contains_ci(exe_path, "/Discord Development.app/")) {
         /* Exclude common system shells even if invoked with weird paths */
         if (strcasecmp(base, "sh") == 0 || strcasecmp(base, "bash") == 0 ||
             strcasecmp(base, "dash") == 0 || strcasecmp(base, "zsh") == 0) {

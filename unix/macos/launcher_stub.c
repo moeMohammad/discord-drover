@@ -10,6 +10,11 @@
  * LaunchServices, Dock, Spotlight, and Discord's update-restart flow interact
  * with a genuine Mach-O app bundle rather than a shell script. */
 
+/* Marker scanned by Discord's macOS updater (`select_launcher`) to verify the
+ * launcher supports modern versioned hosts (Original Electron & Phoenix). */
+static const char DROVER_LAUNCHER_CAPABILITY[] __attribute__((used)) =
+    "discord-launcher-capability-version=2;";
+
 static const char *find_python3(void) {
     static const char *candidates[] = {
         "/opt/homebrew/bin/python3",
@@ -79,7 +84,7 @@ int main(int argc, char *argv[]) {
         fclose(cf);
     }
 
-    /* Build argv: python3 <drover_macos.py> launch --channel <channel> -- <forwarded args> */
+    /* Build argv: python3 <drover_macos.py> launch --channel <channel> [forwarded args...] */
     char **new_argv = (char **)calloc((size_t)argc + 8, sizeof(char *));
     if (!new_argv) {
         return 1;
@@ -92,7 +97,6 @@ int main(int argc, char *argv[]) {
     new_argv[out++] = "launch";
     new_argv[out++] = "--channel";
     new_argv[out++] = channel;
-    new_argv[out++] = "--";
 
     for (int i = 1; i < argc; ++i) {
         /* Filter macOS LaunchServices -psn_* argument */

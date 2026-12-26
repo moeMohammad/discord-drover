@@ -127,8 +127,11 @@ static bool is_stock_macos_discord_launcher(const char *path) {
     }
     return strcmp(path, "/Applications/Discord.app/Contents/MacOS/Discord") == 0 ||
            strcmp(path, "/Applications/DiscordPTB.app/Contents/MacOS/DiscordPTB") == 0 ||
+           strcmp(path, "/Applications/Discord PTB.app/Contents/MacOS/Discord PTB") == 0 ||
            strcmp(path, "/Applications/DiscordCanary.app/Contents/MacOS/DiscordCanary") == 0 ||
-           strcmp(path, "/Applications/DiscordDevelopment.app/Contents/MacOS/DiscordDevelopment") == 0;
+           strcmp(path, "/Applications/Discord Canary.app/Contents/MacOS/Discord Canary") == 0 ||
+           strcmp(path, "/Applications/DiscordDevelopment.app/Contents/MacOS/DiscordDevelopment") == 0 ||
+           strcmp(path, "/Applications/Discord Development.app/Contents/MacOS/Discord Development") == 0;
 }
 
 static int drover_socket(int domain, int type, int protocol) {

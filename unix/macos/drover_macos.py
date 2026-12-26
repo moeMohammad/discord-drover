@@ -754,7 +754,6 @@ def build_parser() -> argparse.ArgumentParser:
     sp_launch.add_argument("--force-sync", action="store_true", help="Force shadow bundle rebuild")
     sp_launch.add_argument("--debug", action="store_true", help="Enable DROVER_LOG=1")
     sp_launch.add_argument("--dry-run", action="store_true", help="Print resolved launch command only")
-    sp_launch.add_argument("discord_args", nargs=argparse.REMAINDER)
 
     sp_sync = sub.add_parser("sync", help="Pre-sync shadow bundle cache without launching")
     add_common(sp_sync)
@@ -772,17 +771,34 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: List[str]) -> int:
+    # Split on explicit `--` so arguments after `--` always pass verbatim to Discord.
+    if "--" in argv:
+        sep = argv.index("--")
+        before_sep = argv[:sep]
+        after_sep = argv[sep + 1 :]
+    else:
+        before_sep = list(argv)
+        after_sep = []
+
     # Convenience: allow `discord-drover --client phoenix` / `--status` / `--dry-run` without subcommand
     known_cmds = {"launch", "sync", "status", "-h", "--help"}
-    if not argv:
-        argv = ["launch"]
-    elif argv[0] == "--status":
-        argv = ["status"] + argv[1:]
-    elif argv[0] not in known_cmds:
-        argv = ["launch"] + argv
+    if not before_sep:
+        cmd_argv = ["launch"]
+    elif before_sep[0] == "--status":
+        cmd_argv = ["status"] + before_sep[1:]
+    elif before_sep[0] not in known_cmds:
+        cmd_argv = ["launch"] + before_sep
+    else:
+        cmd_argv = before_sep
 
     parser = build_parser()
-    args = parser.parse_args(argv)
+    if cmd_argv[0] == "launch":
+        args, unknown = parser.parse_known_args(cmd_argv)
+        args.discord_args = unknown + after_sep
+    else:
+        full_argv = cmd_argv + (["--"] + after_sep if after_sep else [])
+        args = parser.parse_args(full_argv)
+
     if args.command == "status":
         return cmd_status(args)
     if args.command == "sync":

@@ -41,7 +41,7 @@ status:
 else ifeq ($(UNAME_S),Darwin)
 LIB_OUT := build/macos/libdrover.dylib
 STUB_OUT := build/macos/DiscordDrover
-ARCH_FLAGS := $(shell clang -arch arm64 -arch x86_64 -x c - -o /dev/null <<<'int main(void){return 0;}' 2>/dev/null && echo "-arch arm64 -arch x86_64" || echo "-arch $(shell uname -m)")
+ARCH_FLAGS := $(shell t=$$(mktemp -t drover-arch); printf 'int main(void){return 0;}\n' > "$$t.c"; if clang -arch arm64 -arch x86_64 "$$t.c" -o "$$t" 2>/dev/null; then echo "-arch arm64 -arch x86_64"; else echo "-arch $$(uname -m)"; fi; rm -f "$$t" "$$t.c")
 
 build: $(LIB_OUT) $(STUB_OUT)
 

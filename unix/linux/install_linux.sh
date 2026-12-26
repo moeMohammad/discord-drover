@@ -61,9 +61,12 @@ uninstall_linux() {
     echo "Uninstalling Discord Drover (Linux)..."
     rm -f "$LIB_DIR/libdrover.so"
     rmdir "$LIB_DIR" 2>/dev/null || true
-    rm -f "$BIN_DIR/discord-drover"
+    rm -f "$BIN_DIR/discord-drover" \
+          "$BIN_DIR/discord-drover-original" \
+          "$BIN_DIR/discord-drover-phoenix"
 
-    for desktop in discord.desktop discord-ptb.desktop discord-canary.desktop discord-drover-phoenix.desktop; do
+    for desktop in discord.desktop discord-ptb.desktop discord-canary.desktop \
+                   discord-drover-original.desktop discord-drover-phoenix.desktop; do
         local f="$APPS_DIR/$desktop"
         if [ -f "$f" ] && grep -q "X-Discord-Drover=true" "$f" 2>/dev/null; then
             rm -f "$f"
@@ -120,6 +123,20 @@ mv -f "$LIB_DIR/libdrover.so.tmp" "$LIB_DIR/libdrover.so"
 
 install -m 0755 "$REPO_ROOT/unix/linux/launcher.sh" "$BIN_DIR/discord-drover.tmp"
 mv -f "$BIN_DIR/discord-drover.tmp" "$BIN_DIR/discord-drover"
+
+cat > "$BIN_DIR/discord-drover-original.tmp" <<EOF
+#!/usr/bin/env bash
+exec "$BIN_DIR/discord-drover" --client=original "\$@"
+EOF
+chmod 0755 "$BIN_DIR/discord-drover-original.tmp"
+mv -f "$BIN_DIR/discord-drover-original.tmp" "$BIN_DIR/discord-drover-original"
+
+cat > "$BIN_DIR/discord-drover-phoenix.tmp" <<EOF
+#!/usr/bin/env bash
+exec "$BIN_DIR/discord-drover" --client=phoenix "\$@"
+EOF
+chmod 0755 "$BIN_DIR/discord-drover-phoenix.tmp"
+mv -f "$BIN_DIR/discord-drover-phoenix.tmp" "$BIN_DIR/discord-drover-phoenix"
 
 # Initialize or update drover.ini
 INI_PATH="$CONFIG_DIR/drover.ini"
@@ -180,7 +197,23 @@ if [ "$SKIP_DESKTOP" -eq 0 ]; then
     install_desktop_override "ptb" "discord-ptb.desktop" "/usr/share/applications/discord-ptb.desktop" "Discord PTB" "discord-ptb"
     install_desktop_override "canary" "discord-canary.desktop" "/usr/share/applications/discord-canary.desktop" "Discord Canary" "discord-canary"
 
-    # Also provide an explicit Discord Phoenix (Drover) launcher if Phoenix is installed
+    # Also provide explicit launchers for both Original (Electron) and Phoenix when installed
+    if ls -d "$CONFIG_HOME"/discord/app-* >/dev/null 2>&1 || [ -x "/usr/bin/discord" ] || [ -x "/opt/discord/Discord" ]; then
+        cat > "$APPS_DIR/discord-drover-original.desktop" <<EOF
+[Desktop Entry]
+Name=Discord Original (Drover)
+StartupWMClass=discord
+Comment=Discord Original (Electron) client launched via Discord Drover
+GenericName=Internet Messenger
+Exec=$BIN_DIR/discord-drover --client=original -- --url -- %u
+Icon=discord
+Type=Application
+Categories=Network;InstantMessaging;
+X-Discord-Drover=true
+EOF
+        echo "Installed Original desktop entry: $APPS_DIR/discord-drover-original.desktop"
+    fi
+
     if ls -d "$CONFIG_HOME"/discord/phoenix-* >/dev/null 2>&1; then
         cat > "$APPS_DIR/discord-drover-phoenix.desktop" <<EOF
 [Desktop Entry]
@@ -204,9 +237,9 @@ fi
 
 echo ""
 echo "Discord Drover (Linux) installed successfully!"
-echo "  Library:  $LIB_DIR/libdrover.so"
-echo "  Launcher: $BIN_DIR/discord-drover"
-echo "  Config:   $INI_PATH"
+echo "  Library:   $LIB_DIR/libdrover.so"
+echo "  Launchers: $BIN_DIR/discord-drover (auto), discord-drover-original, discord-drover-phoenix"
+echo "  Config:    $INI_PATH"
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
     echo "  Note: add '$BIN_DIR' to your PATH to run 'discord-drover' directly."
 fi

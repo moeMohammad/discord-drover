@@ -51,22 +51,22 @@ make test && make reinstall   # Rebuild, test, and reinstall (preserves drover.i
 ## Usage
 
 ### Linux
-- Launch **Discord** normally from your desktop application menu (an XDG override in `~/.local/share/applications/discord.desktop` routes it through Drover automatically), or use the CLI:
+- Launch **Discord** normally from your desktop application menu (or choose **Discord Original (Drover)** / **Discord Phoenix (Drover)**), or use the CLI:
   ```bash
   discord-drover                     # Launch active client (auto-detects Original or Phoenix)
-  discord-drover --client=original   # Launch Electron client (app-*)
-  discord-drover --client=phoenix    # Launch Phoenix client (phoenix-*)
+  discord-drover-original            # Launch Original Electron client (app-*)
+  discord-drover-phoenix             # Launch Discord Phoenix client (phoenix-*)
   discord-drover --status            # Check status and detected clients
   ```
 - Config file: `~/.config/discord-drover/drover.ini`
 
 ### macOS
-- Open **`~/Applications/Discord Drover.app`** (from Spotlight, Finder, or pin it to your Dock) — stock `/Applications/Discord.app` stays completely untouched so Discord updates never break the app.
+- Open **`~/Applications/Discord Drover.app`** (auto), **`Discord Original Drover.app`** (Original Electron), or **`Discord Phoenix Drover.app`** (Phoenix) from Spotlight, Finder, or your Dock — stock `/Applications/Discord.app` stays completely untouched so Discord updates never break the app.
 - Or use the CLI:
   ```bash
   discord-drover                     # Launch active client (auto-syncs any new Discord update)
-  discord-drover --client original   # Launch Electron client (app-*)
-  discord-drover --client phoenix    # Launch Phoenix client (phoenix-*)
+  discord-drover-original            # Launch Original Electron client (app-*)
+  discord-drover-phoenix             # Launch Discord Phoenix client (phoenix-*)
   discord-drover status              # Check status, cache, and detected clients
   ```
 - Config file: `~/Library/Application Support/discord-drover/drover.ini`

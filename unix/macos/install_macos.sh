@@ -59,10 +59,14 @@ done
 uninstall_macos() {
     echo "Uninstalling Discord Drover (macOS)..."
     rm -rf "$APPS_DIR/Discord Drover.app" \
+           "$APPS_DIR/Discord Original Drover.app" \
+           "$APPS_DIR/Discord Phoenix Drover.app" \
            "$APPS_DIR/Discord PTB Drover.app" \
            "$APPS_DIR/Discord Canary Drover.app" \
            "$APPS_DIR/Discord Development Drover.app"
-    rm -f "$BIN_DIR/discord-drover"
+    rm -f "$BIN_DIR/discord-drover" \
+          "$BIN_DIR/discord-drover-original" \
+          "$BIN_DIR/discord-drover-phoenix"
     rm -rf "$RUNTIME_DIR" "$CACHE_DIR"
 
     if [ "$PURGE" -eq 1 ]; then
@@ -141,13 +145,27 @@ mv -f "$RUNTIME_DIR/drover_macos.py.tmp" "$RUNTIME_DIR/drover_macos.py"
 install -m 0755 "$BUILD_DIR/DiscordDrover" "$RUNTIME_DIR/DiscordDrover.tmp"
 mv -f "$RUNTIME_DIR/DiscordDrover.tmp" "$RUNTIME_DIR/DiscordDrover"
 
-# CLI wrapper in ~/.local/bin/discord-drover
+# CLI wrappers in ~/.local/bin
 cat > "$BIN_DIR/discord-drover.tmp" <<EOF
 #!/usr/bin/env bash
 exec python3 "$RUNTIME_DIR/drover_macos.py" "\$@"
 EOF
 chmod 0755 "$BIN_DIR/discord-drover.tmp"
 mv -f "$BIN_DIR/discord-drover.tmp" "$BIN_DIR/discord-drover"
+
+cat > "$BIN_DIR/discord-drover-original.tmp" <<EOF
+#!/usr/bin/env bash
+exec python3 "$RUNTIME_DIR/drover_macos.py" launch --client original "\$@"
+EOF
+chmod 0755 "$BIN_DIR/discord-drover-original.tmp"
+mv -f "$BIN_DIR/discord-drover-original.tmp" "$BIN_DIR/discord-drover-original"
+
+cat > "$BIN_DIR/discord-drover-phoenix.tmp" <<EOF
+#!/usr/bin/env bash
+exec python3 "$RUNTIME_DIR/drover_macos.py" launch --client phoenix "\$@"
+EOF
+chmod 0755 "$BIN_DIR/discord-drover-phoenix.tmp"
+mv -f "$BIN_DIR/discord-drover-phoenix.tmp" "$BIN_DIR/discord-drover-phoenix"
 
 # Create or preserve drover.ini
 INI_PATH="$DATA_DIR/drover.ini"
@@ -180,7 +198,7 @@ if [ "$INSTALL_PACKET" -eq 1 ] && [ -f "$REPO_ROOT/dist/drover-packet.bin" ] && 
 fi
 
 create_launcher_app() {
-    local channel="$1" app_title="$2" bundle_id="$3" stock_app="$4"
+    local channel="$1" app_title="$2" bundle_id="$3" stock_app="$4" client_mode="${5:-auto}"
     local dst_app="$APPS_DIR/$app_title.app"
     local tmp_app="$APPS_DIR/.${app_title}.app.staging.$$"
 
@@ -190,6 +208,7 @@ create_launcher_app() {
     install -m 0755 "$RUNTIME_DIR/DiscordDrover" "$tmp_app/Contents/MacOS/DiscordDrover"
     install -m 0755 "$RUNTIME_DIR/drover_macos.py" "$tmp_app/Contents/Resources/drover_macos.py"
     printf '%s\n' "$channel" > "$tmp_app/Contents/Resources/channel.txt"
+    printf '%s\n' "$client_mode" > "$tmp_app/Contents/Resources/client.txt"
     cat > "$tmp_app/Contents/Resources/launcher.conf" <<EOF
 channel = "$channel"
 executable = "DiscordDrover"
@@ -246,27 +265,36 @@ EOF
     echo "Installed launcher app: $dst_app"
 }
 
-create_launcher_app "stable" "Discord Drover" "com.hnc.Discord" "/Applications/Discord.app"
+create_launcher_app "stable" "Discord Drover" "com.hnc.Discord" "/Applications/Discord.app" "auto"
+
+if ls -d "$HOME/Library/Application Support/discord"/app-* >/dev/null 2>&1 || [ -d "/Applications/Discord.app" ]; then
+    create_launcher_app "stable" "Discord Original Drover" "com.drover.DiscordOriginalDrover" "/Applications/Discord.app" "original"
+fi
+if ls -d "$HOME/Library/Application Support/discord"/phoenix-* >/dev/null 2>&1; then
+    create_launcher_app "stable" "Discord Phoenix Drover" "com.drover.DiscordPhoenixDrover" "/Applications/Discord.app" "phoenix"
+fi
 
 if [ -d "/Applications/Discord PTB.app" ] || [ -d "$HOME/Library/Application Support/discordptb" ]; then
-    create_launcher_app "ptb" "Discord PTB Drover" "com.hnc.DiscordPTB" "/Applications/Discord PTB.app"
+    create_launcher_app "ptb" "Discord PTB Drover" "com.hnc.DiscordPTB" "/Applications/Discord PTB.app" "auto"
 fi
 if [ -d "/Applications/Discord Canary.app" ] || [ -d "$HOME/Library/Application Support/discordcanary" ]; then
-    create_launcher_app "canary" "Discord Canary Drover" "com.hnc.DiscordCanary" "/Applications/Discord Canary.app"
+    create_launcher_app "canary" "Discord Canary Drover" "com.hnc.DiscordCanary" "/Applications/Discord Canary.app" "auto"
 fi
 
 if [ "$SKIP_SYNC" -eq 0 ]; then
-    echo "Pre-syncing macOS shadow bundle cache..."
+    echo "Pre-syncing macOS shadow bundle cache (Original + Phoenix)..."
     python3 "$RUNTIME_DIR/drover_macos.py" sync --channel stable --client all || true
 fi
 
 echo ""
 echo "Discord Drover (macOS) installed successfully!"
-echo "  Launcher App: $APPS_DIR/Discord Drover.app"
-echo "  CLI:          $BIN_DIR/discord-drover"
-echo "  Library:      $RUNTIME_DIR/libdrover.dylib"
-echo "  Config:       $INI_PATH"
-echo "  Stock App:    /Applications/Discord.app (untouched)"
+echo "  Launcher Apps: $APPS_DIR/Discord Drover.app (auto)"
+[ -d "$APPS_DIR/Discord Original Drover.app" ] && echo "                 $APPS_DIR/Discord Original Drover.app (Original Electron)"
+[ -d "$APPS_DIR/Discord Phoenix Drover.app" ] && echo "                 $APPS_DIR/Discord Phoenix Drover.app (Phoenix)"
+echo "  CLI:           $BIN_DIR/discord-drover, discord-drover-original, discord-drover-phoenix"
+echo "  Library:       $RUNTIME_DIR/libdrover.dylib"
+echo "  Config:        $INI_PATH"
+echo "  Stock App:     /Applications/Discord.app (untouched)"
 if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
     echo "  Note: add '$BIN_DIR' to your PATH to run 'discord-drover' directly."
 fi

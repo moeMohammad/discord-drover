@@ -84,8 +84,32 @@ int main(int argc, char *argv[]) {
         fclose(cf);
     }
 
-    /* Build argv: python3 <drover_macos.py> launch --channel <channel> [forwarded args...] */
-    char **new_argv = (char **)calloc((size_t)argc + 8, sizeof(char *));
+    /* Read optional client preference in Contents/Resources/client.txt (auto/original/phoenix) */
+    char client[64] = "auto";
+    char client_path[4096];
+    snprintf(client_path, sizeof(client_path), "%s/Resources/client.txt", contents_dir);
+    FILE *clf = fopen(client_path, "r");
+    if (clf) {
+        if (fgets(client, sizeof(client), clf)) {
+            size_t len = strlen(client);
+            while (len > 0 && (client[len - 1] == '\n' || client[len - 1] == '\r' ||
+                               client[len - 1] == ' ')) {
+                client[--len] = '\0';
+            }
+        }
+        fclose(clf);
+    }
+
+    int has_client_arg = 0;
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--client") == 0 || strncmp(argv[i], "--client=", 9) == 0) {
+            has_client_arg = 1;
+            break;
+        }
+    }
+
+    /* Build argv: python3 <drover_macos.py> launch --channel <channel> [--client <client>] [forwarded args...] */
+    char **new_argv = (char **)calloc((size_t)argc + 10, sizeof(char *));
     if (!new_argv) {
         return 1;
     }
@@ -97,6 +121,10 @@ int main(int argc, char *argv[]) {
     new_argv[out++] = "launch";
     new_argv[out++] = "--channel";
     new_argv[out++] = channel;
+    if (!has_client_arg && client[0] != '\0' && strcmp(client, "auto") != 0) {
+        new_argv[out++] = "--client";
+        new_argv[out++] = client;
+    }
 
     for (int i = 1; i < argc; ++i) {
         /* Filter macOS LaunchServices -psn_* argument */

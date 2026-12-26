@@ -7,11 +7,12 @@ Linux support uses an `LD_PRELOAD` shared library (`libdrover.so`), a user-local
 | File | Purpose |
 |---|---|
 | `~/.local/lib/discord-drover/libdrover.so` | Preloaded hook library (installed atomically via `mv -f` so running Discord never hits `SIGBUS`). |
-| `~/.local/bin/discord-drover` | Launcher CLI supporting `--client`, `--channel`, `--proxy`, `--status`, `--dry-run`, `--debug`. |
+| `~/.local/bin/discord-drover` | Launcher CLI supporting `--client`, `--channel`, `--proxy`, `--status`, `--dry-run`, `--debug` (plus convenience wrappers `discord-drover-original` and `discord-drover-phoenix`). |
 | `~/.config/discord-drover/drover.ini` | User proxy configuration (default: Direct mode). Preserved on reinstall. |
 | `~/.config/discord-drover/drover-packet.bin` | Optional UDP prelude payload (hot-reloaded on every voice connection). |
 | `~/.local/share/applications/discord.desktop` | XDG override (plus PTB/Canary if installed) so desktop menus & `discord://` links launch via Drover. |
-| `~/.local/share/applications/discord-drover-phoenix.desktop` | Optional dedicated Phoenix entry created when `~/.config/discord/phoenix-*` is detected. |
+| `~/.local/share/applications/discord-drover-original.desktop` | Dedicated launcher for Original Electron (`app-*`) via Drover. |
+| `~/.local/share/applications/discord-drover-phoenix.desktop` | Dedicated launcher for Discord Phoenix (`phoenix-*`) via Drover. |
 
 ## How Original & Phoenix Clients Work on Linux
 

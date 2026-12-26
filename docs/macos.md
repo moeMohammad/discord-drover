@@ -27,8 +27,10 @@ Modifying `/Applications/Discord.app` or `~/Library/Application Support/discord/
 
 | Path | Purpose |
 |---|---|
-| `~/Applications/Discord Drover.app` | Native universal (`arm64` + `x86_64`) launcher app bundle (pin this to your Dock / open from Spotlight). |
-| `~/.local/bin/discord-drover` | CLI wrapper for `drover_macos.py`. |
+| `~/Applications/Discord Drover.app` | Native universal (`arm64` + `x86_64`) auto launcher app bundle (follows Discord's active client setting). |
+| `~/Applications/Discord Original Drover.app` | Dedicated launcher app for Original Electron (`app-*`) via Drover. |
+| `~/Applications/Discord Phoenix Drover.app` | Dedicated launcher app for Discord Phoenix (`phoenix-*`) via Drover. |
+| `~/.local/bin/discord-drover` | CLI wrapper for `drover_macos.py` (plus `discord-drover-original` and `discord-drover-phoenix`). |
 | `~/Library/Application Support/discord-drover/runtime/libdrover.dylib` | Universal `DYLD_INTERPOSE` + `SCDynamicStoreCopyProxies` hook library. |
 | `~/Library/Application Support/discord-drover/runtime/drover_macos.py` | Shadow-sync engine and launcher. |
 | `~/Library/Application Support/discord-drover/drover.ini` | Proxy configuration (default: Direct mode). Preserved on reinstall. |

@@ -705,13 +705,15 @@ def cmd_launch(args: argparse.Namespace) -> int:
         env["DROVER_LOG"] = "1"
 
     meta = CHANNELS[args.channel]
-    drover_app = Path(
-        env.get("DROVER_LAUNCHER_BUNDLE")
-        or str(home_dir() / "Applications" / meta["drover_app_name"])
+    primary_drover_app = home_dir() / "Applications" / meta["drover_app_name"]
+    drover_app = (
+        primary_drover_app
+        if primary_drover_app.is_dir()
+        else Path(env.get("DROVER_LAUNCHER_BUNDLE") or str(primary_drover_app))
     )
     if drover_app.is_dir():
         env["DISCORD_LAUNCHER_BUNDLE_PATH"] = str(drover_app)
-        env.setdefault("DROVER_LAUNCHER_BIN", str(drover_app / "Contents" / "MacOS" / "DiscordDrover"))
+        env["DROVER_LAUNCHER_BIN"] = str(drover_app / "Contents" / "MacOS" / "DiscordDrover")
     env["DISCORD_LAUNCHER_INVOKED_AT_MS"] = str(int(time.time() * 1000))
 
     if args.dry_run:
